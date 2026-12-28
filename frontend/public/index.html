@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="description" content="Daily chess puzzles: the same challenge for everyone." />
+    <title>ChessDaily</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <!-- build.mjs replaces these two /assets/ names with hashed ones. -->
+    <link rel="stylesheet" href="/assets/main.css" />
+    <script type="module" src="/assets/main.js"></script>
+  </head>
+  <body>
+    <main class="landing">
+      <img src="/favicon.svg" alt="" width="72" height="72" />
+      <h1>ChessDaily</h1>
+      <p class="tagline">Nine new chess puzzles every day. The same challenge for everyone.</p>
+      <!-- role="status" makes screen readers announce the text when it changes. -->
+      <p id="api-status" class="status" role="status" data-state="loading">API: checking…</p>
+    </main>
+  </body>
+</html>

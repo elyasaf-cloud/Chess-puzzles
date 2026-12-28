@@ -1,0 +1,25 @@
+{
+  "compilerOptions": {
+    // Output modern JavaScript that Node.js runs directly, using ES modules.
+    "target": "ES2024",
+    "module": "NodeNext",
+    "rootDir": "src",
+    "outDir": "dist",
+    "types": ["node"],
+
+    // Map stack traces back to the .ts files.
+    "sourceMap": true,
+
+    // Strictness: find mistakes while compiling rather than at runtime.
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+
+    // Skip type-checking the libraries' own declaration files.
+    "skipLibCheck": true
+  },
+  "include": ["src"]
+}

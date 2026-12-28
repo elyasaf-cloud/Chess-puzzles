@@ -11,10 +11,11 @@ Related documents:
 | [`database.md`](database.md) | PostgreSQL schema, constraints, and DynamoDB Activity Log table |
 | [`lichess-integration.md`](lichess-integration.md) | Puzzle database import, daily selection, Lichess daily puzzle |
 | [`testing.md`](testing.md) | Testing strategy and tools |
+| [`local-development.md`](local-development.md) | Running and troubleshooting the local environment, pinned versions |
 | `final-project.docx` | Original assignment (authoritative requirements) |
 | `Application_Design_ChessDaily.docx` | Original design v0.1 (Hebrew). **This document supersedes it where they differ** — see §12. |
 
-Further focused documents are created in the implementation step they belong to (so they describe real code, not plans): `local-development.md` (Step 1), `auth-entra-setup.md` (Step 3), `logging.md` (Step 3/9), `aws-deployment-requirements.md` (Step 11).
+Further focused documents are created in the implementation step they belong to (so they describe real code, not plans): `auth-entra-setup.md` (Step 3), `logging.md` (Step 3/9), `aws-deployment-requirements.md` (Step 11).
 
 ---
 
@@ -127,10 +128,11 @@ Chess-puzzles/
 ├── CLAUDE.md                  # working rules for the AI assistant
 ├── .gitignore  .npmrc(s)  .env.example (every variable commented)
 ├── docker-compose.yml         # db, migrate, backend, frontend (+ "tools" profile: import)
+├── docker-compose.dev.yml     # optional override: publishes the db port on 127.0.0.1
 ├── docs/                      # this document and the focused docs listed above
 ├── frontend/
 │   ├── README.md  Dockerfile  package.json  build.mjs (esbuild)
-│   ├── nginx/                 # default.conf.template, entrypoint script that writes config.json
+│   ├── nginx/                 # default.conf; start scripts: /api/ proxy on/off, config.json (Step 3)
 │   ├── public/                # index.html, favicon, static assets
 │   └── src/
 │       ├── main.js  router.js  config.js
@@ -289,10 +291,10 @@ See [`lichess-integration.md`](lichess-integration.md).
 
 | Service | Image / build | Networks | Published ports | Health check | Depends on |
 |---|---|---|---|---|---|
-| `db` | PostgreSQL (pinned, same major version as RDS) | data | none (optional `127.0.0.1:5432` via a dev override file) | `pg_isready` | — |
+| `db` | PostgreSQL (pinned, same major version as RDS) | data | none (optional `127.0.0.1:5433` via `docker-compose.dev.yml`) | `pg_isready` | — |
 | `migrate` | backend image, runs `migration:run`, then exits | data | — | exit code 0 | `db` healthy |
 | `backend` | `backend/Dockerfile` | data, edge | none | `GET /api/health` | `migrate` completed successfully |
-| `frontend` | `frontend/Dockerfile` | edge | `8080:8080` | `GET /healthz` | `backend` healthy |
+| `frontend` | `frontend/Dockerfile` | edge | `127.0.0.1:8080:8080` | `GET /healthz` | `backend` healthy |
 | `import` | backend image, runs the import CLI, profile `tools` (only on demand) | data | — | — | `db` healthy |
 
 Volumes: `pgdata` (named; database survives `docker compose down`), `./data → /data` read-only for the import file (git-ignored).
@@ -318,7 +320,7 @@ Volumes: `pgdata` (named; database survives `docker compose down`), `./data → 
 - Upgrades are deliberate changes.
 
 ### Configuration
-One root `.env` (git-ignored) created from `.env.example`, where **every variable has a comment** (purpose, example, whether it is secret).
+One root `.env` (git-ignored) created from `.env.example`, where **every variable has a comment** (purpose, example, whether it is secret). It holds only values that a developer may need to change, and each step adds the variables it introduces. Fixed container wiring (`PORT`, `BACKEND_UPSTREAM`) is set in `docker-compose.yml`.
 
 | Variable | Used by | Purpose |
 |---|---|---|
@@ -379,7 +381,7 @@ Requirements the application places on the infrastructure (the project owner des
 
 ## 13. Implementation plan
 
-Each step ends with working, verifiable behavior, its tests, and updated docs.
+Each step ends with working, verifiable behavior, its tests, and updated docs. **Progress:** Step 1 is done; Step 2 is next.
 
 | Step | Content | Verification |
 |---|---|---|
@@ -401,4 +403,4 @@ Entra authentication is deliberately placed early (Step 3) so every feature is b
 
 - Lichess API: **verified** on 2026-12-28 against the official OpenAPI spec and a real response. See [`lichess-integration.md`](lichess-integration.md#api-contract-verified-2026-12-28). Still undocumented by Lichess: the daily rotation time, which is handled by hourly polling. Re-check the spec version when implementing Step 8.
 - Whether the `name` claim is present in v2 access tokens for the tenant; if not, configure it as an optional claim — Step 3.
-- Exact versions: Node.js LTS, PostgreSQL (aligned with the chosen RDS version), TypeORM and other libraries — Step 1/2.
+- Exact versions: **chosen in Step 1** for Node.js, PostgreSQL and Nginx, see [`local-development.md`](local-development.md#versions). The RDS instance should use PostgreSQL 18. TypeORM and the other libraries — Step 2.

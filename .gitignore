@@ -1,0 +1,32 @@
+# --- Secrets and local configuration ---
+# .env holds real local values. Only the commented template is committed.
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# --- Dependencies and build output ---
+node_modules/
+dist/
+*.tsbuildinfo
+coverage/
+
+# --- Local data ---
+# Mounted into the import container in Step 4 (large Lichess puzzle file).
+/data/
+
+# --- Terraform (infra/ is owned by the project owner) ---
+# State and variable files can contain secrets. .terraform.lock.hcl SHOULD be committed.
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfplan
+
+# --- Logs, editors, operating systems ---
+*.log
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

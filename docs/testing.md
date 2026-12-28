@@ -7,7 +7,7 @@
 | Layer | Tools | What it covers | Introduced |
 |---|---|---|---|
 | Static checks | TypeScript (strict), ESLint, Prettier | Type errors, bad patterns, consistent formatting | Step 1–2 |
-| Unit | Vitest | Pure logic without DB/HTTP: move checker (correct, wrong, alternative checkmate, promotion, illegal), business date (midnight, DST), level ranges, CSV row filter, config validation, role check | Step 2 onward |
+| Unit | Vitest | Pure logic without DB/HTTP: move checker (correct, wrong, alternative checkmate, promotion, illegal), business date (midnight, DST), level ranges, CSV row filter, config validation (e.g. `PORT` must be an integer 1–65535, so an invalid port fails with a clear message instead of a crash in `listen()`), role check | Step 2 onward |
 | Integration / API | Vitest + Supertest + Testcontainers (real PostgreSQL) | Real HTTP requests to the real Express app with a throwaway database and the real migrations | Step 2 onward |
 | End-to-end smoke | Playwright | Through Nginx: landing page loads, `/api/health` through the proxy, static assets and CSP | Step 10 |
 | Manual checklist | — | Real Entra sign-in and full user flows in the browser | Step 3 onward |

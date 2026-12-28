@@ -1,0 +1,81 @@
+# Local ChessDaily environment. Start it with: docker compose up --build
+# Guide: docs/local-development.md
+name: chessdaily
+
+services:
+  db:
+    # Same major version as the planned RDS instance.
+    image: postgres:18.7-alpine3.24
+    environment:
+      # ":?" makes Compose stop with this message instead of using an empty value.
+      POSTGRES_DB: ${DB_NAME:?Set DB_NAME in .env (copy .env.example)}
+      POSTGRES_USER: ${DB_USER:?Set DB_USER in .env (copy .env.example)}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env (copy .env.example)}
+    volumes:
+      # Since version 18 the image expects the mount here, not at .../postgresql/data.
+      - pgdata:/var/lib/postgresql
+    networks:
+      - data
+    healthcheck:
+      # "$$" passes a literal "$", so the variables are read inside the container.
+      # -h 127.0.0.1 matters: during first-time setup PostgreSQL runs a temporary
+      # server reachable only by socket, which must not count as "healthy".
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 30s
+      start_interval: 1s
+
+  backend:
+    build: ./backend
+    environment:
+      PORT: "3000"
+    # No "ports": the API is reachable only through Nginx, as in the AWS design,
+    # where only the load balancer can reach it.
+    networks:
+      - edge
+      - data
+    depends_on:
+      # The code does not use the database yet (Step 2). The order is set up now;
+      # in Step 2 the "migrate" container goes between the two.
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/api/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 20s
+      start_interval: 1s
+
+  frontend:
+    build: ./frontend
+    environment:
+      # Turns on the /api/ reverse proxy. Left unset in AWS, where the ALB routes.
+      BACKEND_UPSTREAM: http://backend:3000
+    ports:
+      # 127.0.0.1 = only this computer can open the site, not the whole network.
+      - "127.0.0.1:8080:8080"
+    networks:
+      - edge
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 20s
+      start_interval: 1s
+
+# Two networks so that Nginx and the database share none: a compromised web server
+# has no route to the data. Security groups play this role in AWS.
+networks:
+  edge:
+  data:
+
+volumes:
+  # Survives "docker compose down"; deleted only by "docker compose down -v".
+  pgdata:

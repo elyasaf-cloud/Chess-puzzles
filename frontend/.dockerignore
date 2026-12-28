@@ -1,0 +1,5 @@
+# Not sent to the Docker build: installed and built fresh inside the image.
+node_modules
+dist
+.env*
+*.md

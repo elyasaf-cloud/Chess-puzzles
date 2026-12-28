@@ -1,0 +1,69 @@
+/* Colors are variables, so light and dark mode differ only in this block.
+   light-dark(a, b) picks a value according to the operating system setting. */
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#f7f6f2, #171a18);
+  --surface: light-dark(#ffffff, #212623);
+  --text: light-dark(#1e2421, #ecefed);
+  --muted: light-dark(#5c6660, #a3ada7);
+  --ok: light-dark(#2f6f4f, #6cc497);
+  --error: light-dark(#b3372f, #f08a82);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, sans-serif;
+  line-height: 1.5;
+}
+
+.landing {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  padding: 1.5rem;
+  text-align: center;
+}
+
+h1 {
+  margin: 0;
+  font-size: clamp(2rem, 6vw, 3rem);
+  line-height: 1.1;
+}
+
+p {
+  margin: 0;
+}
+
+.tagline {
+  max-width: 32rem;
+  color: var(--muted);
+  font-size: 1.125rem;
+}
+
+.status {
+  --state: var(--muted);
+  margin-top: 0.5rem;
+  padding: 0.375rem 0.875rem;
+  border: 1px solid var(--state);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--state);
+  font-size: 0.875rem;
+}
+
+.status[data-state="ok"] {
+  --state: var(--ok);
+}
+
+.status[data-state="error"] {
+  --state: var(--error);
+}
