@@ -1,0 +1,12 @@
+{
+  // Compiles src/ to dist/ (npm run build, the Docker image). Tests are not compiled.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "rootDir": "src",
+    "outDir": "dist",
+    // Map stack traces back to the .ts files.
+    "sourceMap": true
+  },
+  "include": ["src"]
+}
