@@ -1,0 +1,67 @@
+# Backend checks: type check, lint, formatting, and all tests (unit + integration).
+#
+# Runs on every pull request and on every push to main that changes the backend.
+# It only runs tests: it does not build or push images and uses no AWS resources.
+# Deployment (ECR, ECS, Terraform, GitHub OIDC) is a separate workflow owned by the project owner.
+#
+# The integration tests start a throwaway PostgreSQL container with Testcontainers;
+# GitHub-hosted Ubuntu runners have Docker installed, so this works without extra setup.
+
+name: Backend checks
+
+on:
+  pull_request:
+    paths:
+      - "backend/**"
+      - ".github/workflows/backend-checks.yml"
+  push:
+    branches: [main]
+    paths:
+      - "backend/**"
+      - ".github/workflows/backend-checks.yml"
+  # Lets you start it by hand from the Actions tab.
+  workflow_dispatch:
+
+# Least privilege: the job only needs to read the repository.
+permissions:
+  contents: read
+
+# A newer push to the same branch or pull request cancels the run that is still going.
+concurrency:
+  group: backend-checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Typecheck, lint, format, tests
+    # Pinned runner image instead of "ubuntu-latest", so it does not change underneath us.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+
+    steps:
+      # Actions are pinned to a full commit SHA (the comment shows the version). A tag such as
+      # "v7" can be moved to different code; a commit SHA cannot.
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Do not leave the GitHub token in the local git config; no later step needs it.
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          # Same version as the backend Docker image (backend/Dockerfile).
+          node-version: "26.15.1"
+          # Reuse downloaded npm packages between runs; the cache key is the lockfile.
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install dependencies (exactly as in package-lock.json)
+        run: npm ci
+
+      # The same command developers run locally before committing.
+      - name: Typecheck, lint, format check, unit and integration tests
+        run: npm run check
