@@ -64,10 +64,23 @@ These are mandatory when the corresponding step is implemented.
 ## Integration test scope (grows per step)
 401/403 and ownership; start/resume; correct/incorrect/illegal moves; alternative checkmate; `STALE_PLY`; solve and give up; one attempt per user; server-side duration; `DAY_CLOSED`; leaderboard ordering and tie-breaks; statistics (including past unfinished = failed, replaced slots excluded); idempotent and concurrent daily generation; random replacement; Lichess fallback.
 
-## Commands (defined in Step 2)
-- `npm test` — unit + integration
-- `npm run test:unit` — unit only (no Docker needed)
-- `npm run lint`, `npm run typecheck`
+## Commands (in `backend/`)
+- `npm test`: unit + integration (Docker must be running)
+- `npm run test:unit`: unit only (no Docker needed)
+- `npm run test:integration`: integration only
+- `npm run lint`, `npm run typecheck`, `npm run format:check`
+- `npm run check`: all of the above; run it before committing
+
+## What exists so far (Step 2)
+- **Unit:** configuration validation (including `PORT`), error responses and request IDs, `parseInput`, malformed JSON and oversized bodies, errors from async handlers, Authorization-header redaction in logs, health endpoints.
+- **Integration:** migrations (including two migrators started at once), entity/migration agreement, `down()` then `up()` again, every database guarantee in `database.md` (one active puzzle per slot, no reused puzzle, one Lichess slot per date, kind/level checks, one attempt per user, finish-field checks), readiness with a real database.
+
+Each integration test file starts its own PostgreSQL container (`test/helpers/testDatabase.ts`) using the same image as `docker-compose.yml`. A harmless `pg` deprecation warning ("client.query() when the client is already executing a query") comes from inside TypeORM's schema comparison, which only the tests use.
 
 ## CI
-A GitHub Actions workflow that runs lint, typecheck and tests on every pull request (GitHub-hosted Ubuntu runners include Docker, so Testcontainers works). It touches no AWS resources; whether to add it in Step 2 is decided then by the project owner, who owns CI/CD.
+[`.github/workflows/backend-checks.yml`](../.github/workflows/backend-checks.yml) runs `npm ci` and `npm run check` (typecheck, lint, format check, unit and integration tests) on every pull request and every push to `main` that changes `backend/`. It can also be started by hand from the Actions tab.
+
+- GitHub-hosted Ubuntu runners include Docker, so the Testcontainers integration tests run there unchanged.
+- It only reads the repository (`permissions: contents: read`), builds no images and touches no AWS resources. The deployment workflow (ECR, ECS, OIDC) is separate and owned by the project owner.
+- Actions are pinned to full commit SHAs and the runner to `ubuntu-24.04`, following the exact-version rule.
+- To make it **required** before merging: GitHub → Settings → Branches (or Rules) → protect `main` → require the status check **Typecheck, lint, format, tests**.

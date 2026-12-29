@@ -1,6 +1,8 @@
 # ChessDaily — Data Model
 
-**Status:** Approved design baseline. The schema is created and changed **only through TypeORM migrations** (`synchronize` is always off). Update this document with every migration.
+**Status:** Implemented in Step 2 by [`1798472551356-InitialSchema.ts`](../backend/src/db/migrations/1798472551356-InitialSchema.ts); the entity classes are in [`backend/src/db/entities/`](../backend/src/db/entities/). The schema is created and changed **only through TypeORM migrations** (`synchronize` is always off). Update this document with every migration.
+
+The guarantees below are covered by `backend/test/integration/schema.test.ts`, which also checks that the entity classes and the migration describe the same tables, columns, constraints and indexes. TypeORM's comparison does not check the `WHERE` condition of partial indexes, so those are verified by inserting rows.
 
 PostgreSQL is the **source of truth** for all business data. DynamoDB holds Activity Logs only.
 
@@ -43,8 +45,8 @@ No passwords and no roles are stored (roles come from the token on every request
 | `rating_deviation` | `smallint` | NULL for API-sourced puzzles if not provided |
 | `popularity` | `smallint` | NULL allowed |
 | `nb_plays` | `integer` | NULL allowed |
-| `themes` | `text[]` | NOT NULL, default `{}` |
-| `opening_tags` | `text[]` | NOT NULL, default `{}` |
+| `themes` | `text[]` | NOT NULL (no default: the importer always sets it, possibly to an empty array) |
+| `opening_tags` | `text[]` | NOT NULL (no default, as above) |
 | `game_url` | `text` | NULL allowed |
 | `source` | enum `puzzle_source` (`DATABASE`, `LICHESS_DAILY_API`) | NOT NULL |
 | `imported_at` | `timestamptz` | NOT NULL |

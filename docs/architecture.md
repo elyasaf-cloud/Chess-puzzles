@@ -12,10 +12,11 @@ Related documents:
 | [`lichess-integration.md`](lichess-integration.md) | Puzzle database import, daily selection, Lichess daily puzzle |
 | [`testing.md`](testing.md) | Testing strategy and tools |
 | [`local-development.md`](local-development.md) | Running and troubleshooting the local environment, pinned versions |
+| [`auth-entra-setup.md`](auth-entra-setup.md) | Step-by-step Microsoft Entra App Registration setup (done by the project owner) |
 | `final-project.docx` | Original assignment (authoritative requirements) |
 | `Application_Design_ChessDaily.docx` | Original design v0.1 (Hebrew). **This document supersedes it where they differ** — see §12. |
 
-Further focused documents are created in the implementation step they belong to (so they describe real code, not plans): `auth-entra-setup.md` (Step 3), `logging.md` (Step 3/9), `aws-deployment-requirements.md` (Step 11).
+Further focused documents are created in the implementation step they belong to (so they describe real code, not plans): `logging.md` (Step 3/9), `aws-deployment-requirements.md` (Step 11).
 
 ---
 
@@ -143,13 +144,13 @@ Chess-puzzles/
 │       │                      # statTiles, timer, toast, spinner, navbar
 │       └── styles/main.css    # CSS variables, light/dark
 ├── backend/
-│   ├── README.md  Dockerfile  package.json  tsconfig.json  vitest.config.ts
+│   ├── README.md  Dockerfile  package.json  tsconfig(.build).json  vitest.config.ts  eslint.config.js
 │   ├── src/
 │   │   ├── server.ts          # entry: config → DB → HTTP server → scheduler → graceful shutdown
 │   │   ├── app.ts             # builds the Express app (dependencies injected; used by tests)
 │   │   ├── config/env.ts      # zod schema; refuses to start on invalid config
-│   │   ├── db/                # data-source.ts, entities/, migrations/
-│   │   ├── http/              # errors, errorHandler, validate (zod), requestId
+│   │   ├── db/                # data-source.ts, migrate.ts (advisory lock), entities/, migrations/
+│   │   ├── http/              # errors, errorHandler, validate (parseInput with zod), httpLogger (request IDs)
 │   │   ├── auth/              # tokenVerifier, authenticate, requireRole
 │   │   ├── logging/logger.ts  # Pino
 │   │   ├── activity/          # ActivityLogger interface + Console and DynamoDB implementations
@@ -157,7 +158,7 @@ Chess-puzzles/
 │   │   │   └── users/ daily/ attempts/ leaderboards/ stats/ lichess/ admin/ health/
 │   │   ├── domain/            # pure logic: moveChecker, businessDate, difficulty, clock
 │   │   ├── jobs/scheduler.ts
-│   │   └── cli/               # import-puzzles, select-daily
+│   │   └── cli/               # migrate (Step 2), import-puzzles, select-daily
 │   └── test/                  # unit/, integration/, helpers/, fixtures/ (sample puzzle CSV)
 └── infra/                     # owned by the project owner (Terraform) — not created by the assistant
 ```
@@ -205,7 +206,7 @@ The Admin nav link is shown only to admins — a convenience only; the backend e
 5. After finishing (or giving up): solution step-through in SAN, themes, link to the original Lichess game.
 
 ### Cross-cutting
-- **Authentication:** MSAL, Authorization Code flow with PKCE, redirect flow, cache in `sessionStorage`. `api/client.js` calls `acquireTokenSilent` for scope `api://<clientId>/access_as_user` and sends `Authorization: Bearer`; on interaction-required errors it falls back to a redirect. After sign-in the app calls `POST /api/me/login-event` once.
+- **Authentication:** MSAL, Authorization Code flow with PKCE (no client secret), redirect flow, cache in `sessionStorage`. One App Registration serves as both the SPA and the API ([setup guide](auth-entra-setup.md)). Sign-in requests `openid profile api://<clientId>/access_as_user`; the `profile` scope is required for the `name`, `oid` and `tid` claims. `api/client.js` calls `acquireTokenSilent` for scope `api://<clientId>/access_as_user` and sends `Authorization: Bearer`; on interaction-required errors it falls back to a redirect. After sign-in the app calls `POST /api/me/login-event` once.
 - **State:** no framework or global store. A small `session` module holds the current user and roles; each page loads its own data.
 - **Loading/error states:** every page renders loading → error (with Retry) or content. `ApiError` maps 401 → sign in again, 403 → "Admins only", 409 → refresh the puzzle state, 5xx → toast.
 - **Security:** user-provided text (display names) is always inserted with `textContent`, never as HTML (XSS). Nginx sends a strict Content-Security-Policy (own scripts only; Entra login endpoints allowed).
@@ -217,10 +218,11 @@ The Admin nav link is shown only to admins — a convenience only; the backend e
 
 **Stack:** Node.js (current LTS), TypeScript (strict), Express, TypeORM, PostgreSQL.
 
-**Additional runtime dependencies** (each justified; exact pinned versions are chosen in the implementation step):
+**Additional runtime dependencies** (each justified; exact pinned versions are in `backend/package.json`; the ones added so far are listed in [`local-development.md`](local-development.md#versions)):
 
 | Dependency | Why |
 |---|---|
+| `typeorm` + `pg` | The agreed ORM (1.x) and the PostgreSQL driver it uses |
 | `zod` | One simple tool for validating environment configuration and request input |
 | `jose` | Access-token (JWT) verification with remote key-set caching; maintained, no transitive deps (`passport-azure-ad` is deprecated) |
 | `chess.js` | Move legality and checkmate detection on the server |
@@ -229,7 +231,9 @@ The Admin nav link is shown only to admins — a convenience only; the backend e
 | `@aws-sdk/client-dynamodb`, `@aws-sdk/lib-dynamodb` | Only inside the DynamoDB `ActivityLogger` adapter |
 
 ### Request pipeline
-`requestId` → `pino-http` (Authorization header redacted) → `express.json` (10 kB limit) → route → `authenticate` → `requireRole('Admin')` (admin routes) → `validate(zodSchema)` → controller → service → database → central error handler.
+`pino-http` (generates the request ID, returns it as `X-Request-Id`, logs one line per request with the Authorization header redacted) → `express.json` (10 kB limit) → route → `authenticate` → `requireRole('Admin')` (admin routes) → handler, which validates its input with `parseInput(zodSchema, req.body, "body")` → service → database → 404 handler → central error handler.
+
+Input is validated by calling `parseInput` inside the handler rather than by a middleware: in Express 5 `req.query` is read-only, and calling it in the handler gives the parsed value its exact TypeScript type.
 
 ### Authentication (who are you?) → 401 on failure
 `jose` verifies the access token against the tenant's published signing keys (fetched over the internet and cached). Checks: signature, `exp`/`nbf`, issuer `https://login.microsoftonline.com/<tenantId>/v2.0`, audience = API client ID, `tid` = ClickIDF tenant, scope `access_as_user`. Identity = `oid`; display name = `name`; roles = `roles`.
@@ -292,7 +296,7 @@ See [`lichess-integration.md`](lichess-integration.md).
 | Service | Image / build | Networks | Published ports | Health check | Depends on |
 |---|---|---|---|---|---|
 | `db` | PostgreSQL (pinned, same major version as RDS) | data | none (optional `127.0.0.1:5433` via `docker-compose.dev.yml`) | `pg_isready` | — |
-| `migrate` | backend image, runs `migration:run`, then exits | data | — | exit code 0 | `db` healthy |
+| `migrate` | backend image, runs `node dist/cli/migrate.js`, then exits | data | — | exit code 0 | `db` healthy |
 | `backend` | `backend/Dockerfile` | data, edge | none | `GET /api/health` | `migrate` completed successfully |
 | `frontend` | `frontend/Dockerfile` | edge | `127.0.0.1:8080:8080` | `GET /healthz` | `backend` healthy |
 | `import` | backend image, runs the import CLI, profile `tools` (only on demand) | data | — | — | `db` healthy |
@@ -300,7 +304,9 @@ See [`lichess-integration.md`](lichess-integration.md).
 Volumes: `pgdata` (named; database survives `docker compose down`), `./data → /data` read-only for the import file (git-ignored).
 
 ### What `migrate` and `import` are
-- **Migrations** are versioned files in the repository describing schema changes (comparable to Entity Framework migrations). TypeORM records applied migrations in a `migrations` table and `migration:run` applies only the missing ones, in order. Schema auto-sync is never used.
+- **Migrations** are versioned files in the repository describing schema changes (comparable to Entity Framework migrations). TypeORM records applied migrations in a `migrations` table and the migrate command applies only the missing ones, in order, in one transaction. Schema auto-sync is never used.
+- The migrate command first takes a PostgreSQL **advisory lock**, so two migrators started at the same moment (e.g. overlapping deployments) run one after the other; TypeORM does not prevent this by itself.
+- The backend **refuses to start** if migrations are pending, so code never runs against an older schema.
 - `migrate` and `import` are **not long-running services**; they reuse the backend image to run one command and exit.
 - First local run: `db` starts → `migrate` creates the tables → (once) `import` loads puzzles → `backend` creates today's set.
 - The import is separate from migrations because migrations manage **schema** (fast, deterministic), while the import loads a large amount of **data**.
@@ -326,12 +332,12 @@ One root `.env` (git-ignored) created from `.env.example`, where **every variabl
 |---|---|---|
 | `NODE_ENV`, `PORT`, `LOG_LEVEL` | backend | Runtime basics |
 | `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_SSL` | backend, db | Database connection (password is secret) |
-| `ENTRA_TENANT_ID`, `ENTRA_API_CLIENT_ID`, `ENTRA_REQUIRED_SCOPE`, `ENTRA_ADMIN_ROLE` | backend | Token validation and role name |
+| `ENTRA_TENANT_ID`, `ENTRA_CLIENT_ID`, `ENTRA_ADMIN_ROLE` (default `Admin`) | backend | Token validation (issuer and audience are derived from the IDs; the required scope is `access_as_user`) and role name |
 | `BUSINESS_TIMEZONE`, `PUZZLES_PER_LEVEL`, `LEVEL_EASY`, `LEVEL_MEDIUM`, `LEVEL_HARD`, `SCHEDULER_ENABLED` | backend | Product rules |
 | `ACTIVITY_LOGGER`, `ACTIVITY_TABLE_NAME`, `AWS_REGION` | backend | Activity log target |
 | `LICHESS_BASE_URL`, `LICHESS_USER_AGENT` | backend | Lichess API; the User-Agent header Lichess requires (app name + site URL or contact) |
 | `TRUST_PROXY` | backend | Express reads the client IP from `X-Forwarded-For` behind Nginx/ALB/CloudFront |
-| `ENTRA_TENANT_ID`, `ENTRA_SPA_CLIENT_ID`, `ENTRA_API_SCOPE`, `BACKEND_UPSTREAM` | frontend | Written to `config.json`; proxy target (local only) |
+| `ENTRA_TENANT_ID`, `ENTRA_CLIENT_ID`, `BACKEND_UPSTREAM` | frontend | IDs written to `config.json` (the API scope is derived as `api://<client-id>/access_as_user`); proxy target (local only) |
 
 ### Developer workflow
 `cp .env.example .env` → fill in Entra values → `docker compose up --build` → http://localhost:8080. Logs: `docker compose logs -f backend`. For fast backend iteration: `npm run dev` (watch mode) against the Compose database.
@@ -381,7 +387,7 @@ Requirements the application places on the infrastructure (the project owner des
 
 ## 13. Implementation plan
 
-Each step ends with working, verifiable behavior, its tests, and updated docs. **Progress:** Step 1 is done; Step 2 is next.
+Each step ends with working, verifiable behavior, its tests, and updated docs. **Progress:** Steps 1 and 2 are done; Step 3 is next.
 
 | Step | Content | Verification |
 |---|---|---|
@@ -402,5 +408,5 @@ Entra authentication is deliberately placed early (Step 3) so every feature is b
 ## 14. Open verifications (not decisions)
 
 - Lichess API: **verified** on 2026-12-28 against the official OpenAPI spec and a real response. See [`lichess-integration.md`](lichess-integration.md#api-contract-verified-2026-12-28). Still undocumented by Lichess: the daily rotation time, which is handled by hourly polling. Re-check the spec version when implementing Step 8.
-- Whether the `name` claim is present in v2 access tokens for the tenant; if not, configure it as an optional claim — Step 3.
-- Exact versions: **chosen in Step 1** for Node.js, PostgreSQL and Nginx, see [`local-development.md`](local-development.md#versions). The RDS instance should use PostgreSQL 18. TypeORM and the other libraries — Step 2.
+- `name` claim in v2 access tokens: **resolved**. It is present when the sign-in requests the `profile` scope (Microsoft Learn, access token claims reference). Also: new registrations issue v1 tokens unless the manifest sets `api.requestedAccessTokenVersion = 2`; this is a required step in [`auth-entra-setup.md`](auth-entra-setup.md).
+- Exact versions: **chosen in Step 1** for Node.js, PostgreSQL and Nginx, see [`local-development.md`](local-development.md#versions). The RDS instance should use PostgreSQL 18. Backend libraries (TypeORM 1.1, zod 4, Pino 10, Vitest 5, …) — **chosen in Step 2**.

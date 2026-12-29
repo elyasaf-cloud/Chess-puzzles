@@ -11,7 +11,8 @@ COPY package.json package-lock.json ./
 FROM base AS build
 # "npm ci" installs exactly what package-lock.json says and fails if it is out of date.
 RUN npm ci
-COPY tsconfig.json ./
+# tsconfig.build.json compiles src/ only; it extends tsconfig.json.
+COPY tsconfig.json tsconfig.build.json ./
 COPY src ./src
 RUN npm run build
 
@@ -30,4 +31,6 @@ COPY --from=build /app/dist ./dist
 USER node
 EXPOSE 3000
 # Start node directly, not through npm, so that it receives SIGTERM itself.
+# The same image also runs one-off commands with a different command, e.g. the
+# "migrate" container: node dist/cli/migrate.js
 CMD ["node", "--enable-source-maps", "dist/server.js"]

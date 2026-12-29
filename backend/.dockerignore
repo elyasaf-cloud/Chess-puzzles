@@ -1,5 +1,12 @@
-# Not sent to the Docker build: installed and built fresh inside the image.
+# Not sent to the Docker build: installed and built fresh inside the image,
+# or not needed to build it (tests, tool configuration, documentation).
 node_modules
 dist
+coverage
+test
 .env*
 *.md
+eslint.config.js
+vitest.config.ts
+.prettierrc.json
+.prettierignore

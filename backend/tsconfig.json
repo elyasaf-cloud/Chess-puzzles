@@ -1,14 +1,17 @@
 {
+  // Used by the editor and by "npm run typecheck": covers the source AND the tests.
+  // The compiled build uses tsconfig.build.json (source only).
   "compilerOptions": {
     // Output modern JavaScript that Node.js runs directly, using ES modules.
     "target": "ES2024",
     "module": "NodeNext",
-    "rootDir": "src",
-    "outDir": "dist",
     "types": ["node"],
+    "noEmit": true,
 
-    // Map stack traces back to the .ts files.
-    "sourceMap": true,
+    // TypeORM uses decorators (@Entity, @Column ...), comparable to attributes in C#.
+    // It uses the classic "experimental" decorator API. Every column states its type
+    // explicitly, so the separate emitDecoratorMetadata option is not needed.
+    "experimentalDecorators": true,
 
     // Strictness: find mistakes while compiling rather than at runtime.
     "strict": true,
@@ -21,5 +24,5 @@
     // Skip type-checking the libraries' own declaration files.
     "skipLibCheck": true
   },
-  "include": ["src"]
+  "include": ["src", "test", "vitest.config.ts"]
 }

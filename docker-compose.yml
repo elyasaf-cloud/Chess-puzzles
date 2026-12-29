@@ -2,6 +2,17 @@
 # Guide: docs/local-development.md
 name: chessdaily
 
+# Settings shared by "migrate" and "backend". "&backend-environment" names this block;
+# "*backend-environment" reuses it, and "<<:" merges it and adds more keys (YAML anchors).
+# Validated at startup by backend/src/config/env.ts.
+x-backend-environment: &backend-environment
+  LOG_LEVEL: ${LOG_LEVEL:-info}
+  DB_HOST: db
+  DB_PORT: "5432"
+  DB_NAME: ${DB_NAME:?Set DB_NAME in .env (copy .env.example)}
+  DB_USER: ${DB_USER:?Set DB_USER in .env (copy .env.example)}
+  DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env (copy .env.example)}
+
 services:
   db:
     # Same major version as the planned RDS instance.
@@ -27,9 +38,28 @@ services:
       start_period: 30s
       start_interval: 1s
 
+  # One-off container: applies database migrations, then exits. It uses the backend
+  # image with a different command. The backend starts only if this exits with code 0.
+  # In AWS the same thing runs as a one-off ECS task before each backend deployment.
+  migrate:
+    build: ./backend
+    # Both services name the image, so Compose builds it once and the second uses the cache.
+    image: chessdaily-backend:local
+    command: ["node", "--enable-source-maps", "dist/cli/migrate.js"]
+    environment: *backend-environment
+    networks:
+      - data
+    depends_on:
+      db:
+        condition: service_healthy
+    # Run once; do not restart after it exits.
+    restart: "no"
+
   backend:
     build: ./backend
+    image: chessdaily-backend:local
     environment:
+      <<: *backend-environment
       PORT: "3000"
     # No "ports": the API is reachable only through Nginx, as in the AWS design,
     # where only the load balancer can reach it.
@@ -37,10 +67,9 @@ services:
       - edge
       - data
     depends_on:
-      # The code does not use the database yet (Step 2). The order is set up now;
-      # in Step 2 the "migrate" container goes between the two.
-      db:
-        condition: service_healthy
+      # Order: db healthy -> migrate finished successfully -> backend.
+      migrate:
+        condition: service_completed_successfully
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/api/health"]
       interval: 10s

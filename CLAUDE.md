@@ -82,7 +82,7 @@ The application design phase is **complete**: the approved baseline is `docs/arc
 
 0. ~~Finalize application design~~ — done (`docs/architecture.md`).
 1. ~~Local foundation~~ — done. Root files (`.gitignore`, commented `.env.example`, README), backend and frontend skeletons with pinned dependencies, Nginx reverse proxy, Docker Compose (`db`, `backend`, `frontend`), health checks.
-2. **Backend foundation** — configuration validation, Pino, error handling, request validation, TypeORM, first migration (all tables), `migrate` container, Vitest + Testcontainers test setup and first tests.
+2. ~~Backend foundation~~ — done. Configuration validation, Pino, error handling, request validation, TypeORM, first migration (all tables), `migrate` container, Vitest + Testcontainers test setup and first tests.
 3. **Entra ID authentication** — backend token validation, tenant restriction and role checks; MSAL sign-in; `/api/me`; login event; console `ActivityLogger`. The user configures the App Registration; give them precise setup guidance (`docs/auth-entra-setup.md`).
 4. **Puzzles and daily set** — Lichess database import (+ committed sample), level ranges, idempotent daily selection of 9 puzzles, scheduler, Today page.
 5. **Gameplay** — attempts, server-validated moves, server-side timing, give up, puzzle page with board.
